@@ -26,20 +26,21 @@ def run_pipeline(mode: str) -> None:
 
     with loader.get_connection(database_url) as conn:
         loader.log_run_start(conn, run_id, started_at, mode, fetched_at)
-        try:
-            logger.info("run_id=%s mode=%s stage=fetch", run_id, mode)
-            if mode == "demo":
-                offers = read_demo_offers(config.DEMO_SAMPLE_PATH)
-                pages_fetched = 1
-            else:
-                offers, pages_fetched = justjoinit.read_live_offers()
+    try:
+        logger.info("run_id=%s mode=%s stage=fetch", run_id, mode)
+        if mode == "demo":
+            offers = read_demo_offers(config.DEMO_SAMPLE_PATH)
+            pages_fetched = 1
+        else:
+            offers, pages_fetched = justjoinit.read_live_offers()
 
-            stage = "validate"
-            logger.info("run_id=%s stage=validate", run_id)
-            accepted, rejected = validate_offers(offers)
+        stage = "validate"
+        logger.info("run_id=%s stage=validate", run_id)
+        accepted, rejected = validate_offers(offers)
 
-            stage = "write"
-            logger.info("run_id=%s stage=write", run_id)
+        stage = "write"
+        logger.info("run_id=%s stage=write", run_id)
+        with loader.get_connection(database_url) as conn:
             with conn.transaction():
                 loaded_count = loader.load_raw_offers(
                     conn,
@@ -61,17 +62,18 @@ def run_pipeline(mode: str) -> None:
                     stage="finished",
                 )
 
-            logger.info(
-                "run_id=%s mode=%s accepted=%s rejected=%s pages=%s",
-                run_id,
-                mode,
-                loaded_count,
-                rejected_count,
-                pages_fetched,
-            )
-        except Exception as error:
-            logger.exception("run_id=%s stage=%s import failed", run_id, stage)
-            try:
+        logger.info(
+            "run_id=%s mode=%s accepted=%s rejected=%s pages=%s",
+            run_id,
+            mode,
+            loaded_count,
+            rejected_count,
+            pages_fetched,
+        )
+    except Exception as error:
+        logger.exception("run_id=%s stage=%s import failed", run_id, stage)
+        try:
+            with loader.get_connection(database_url) as conn:
                 loader.log_run_finish(
                     conn,
                     run_id,
@@ -81,9 +83,9 @@ def run_pipeline(mode: str) -> None:
                     stage=stage,
                     error=error,
                 )
-            except Exception:
-                logger.exception("run_id=%s failed status could not be saved", run_id)
-            raise
+        except Exception:
+            logger.exception("run_id=%s failed status could not be saved", run_id)
+        raise
 
 
 def get_import_settings(mode: str, started_at: datetime) -> tuple[str, datetime]:
